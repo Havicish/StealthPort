@@ -1,0 +1,241 @@
+<head id="Head">
+  <link href='https://fonts.googleapis.com/css?family=Sono' rel='stylesheet'>
+</head>
+<body id="Body" style="background-color: #000; color: #fff; font-family: 'Sono';">
+  <br>
+  <span>Put site url here:&nbsp;&nbsp;</span>
+  <input id="SiteInput" style="color: #fff; background-color: #000; outline-color: #0ff; border: 2px solid white; border-radius: 4px; transform: scale(1.2);" value="https://havicish.github.io/HtmlTest0/" /><span>&nbsp;&nbsp;&nbsp;</span><button style="color: #fff; background-color: #000; outline-color: #0ff; border: 2px solid white; border-radius: 4px;">Go</button>
+  <br>
+  <br>
+  <select style="color: #fff; background-color: #000; outline-color: #0ff; border: 2px solid white; border-radius: 4px;">
+    <option value="AutoSelect">Auto selection options</option>
+    <option value="Polytrack">Polytrack</option>
+  </select>
+  <p>Disclamer: This is a work in progress, and most sites will not function correctly.</p>
+</body>
+
+<script>
+  let CurrentUrl;
+  function LoadSite(Url) {
+    try {
+      if (!Url)
+        return;
+      
+      let Body = document.getElementById("Body");
+      if (!Url.startsWith("https://") && !Url.startsWith("http://")) {
+        Url = "https://" + Url;
+      }
+      
+      let Base = new URL(Url);
+      CurrentUrl = Base.origin + Base.pathname;
+      if (!CurrentUrl.endsWith("/")) {
+        CurrentUrl = CurrentUrl.substring(0, CurrentUrl.lastIndexOf("/") + 1);
+      }
+      
+      Body.innerHTML = "<p>Loading " + Url + "...</p>";
+      let Timeout = setTimeout(() => {
+        let TimeWaited = 5;
+        let TempElement = document.createElement("p");
+        Body.appendChild(TempElement);
+        TempElement.innerHTML = "<p>This is using public proxies, so it may be a bit slow (5).</p>"
+        setInterval(() => {
+          TimeWaited += 1;
+          TempElement.innerHTML = `<p>This is using public proxies, so it may be a bit slow (${TimeWaited}).</p>`
+        }, 1000);
+      }, 5000);
+      
+      let Response = fetch("https://corsproxy.io/?" + Url);
+      Response.then(Res => Res.text())
+        .then(Html => {
+          try {
+            let Json = JSON.parse(Html);
+            if (Json.error && Json.error.status == 504) {
+              Body.innerHTML = "<p>" + Url + " took too long to respond.</p><p>Please try again later.</p>";
+              return;
+            }
+          } catch {
+            // Do logic here
+            clearTimeout(Timeout);
+            
+            let Parser = new DOMParser();
+            let Doc = Parser.parseFromString(Html, "text/html");
+            
+            //SaveTextAsFile("yes.txt", Doc.body.innerHTML.toString());
+            
+            let Head = document.getElementById("Head");
+            if (Head) {
+              Head.innerHTML = Doc.head.innerHTML;
+            }
+            Body.style = Doc.body.style.cssText;
+            
+            ReplaceBody(Doc);
+            
+            FixLinks(document, Url);
+            ApplyAttributes(document);
+            
+            FixRedirects();
+            
+            //SaveTextAsFile("yes.txt", document.body.innerHTML.toString());
+          }
+        });
+        
+      return Response;
+    } catch(Err) {
+      Body.innerHTML = "<p>A fatal error occured: " + Err + "</p>";
+    }
+  }
+  
+  function FixRedirects() {
+    let Body = document.getElementById("Body");
+    
+    Body.querySelectorAll("a").forEach(Element => {
+      Element.addEventListener("click", (Event) => {
+        Event.preventDefault();
+        if (Event.currentTarget.href.startsWith("https://") || Event.currentTarget.href.startsWith("http://")) {
+          LoadSite(Event.currentTarget.href);
+        } else {
+          LoadSite(CurrentUrl + Element.getAttribute("href"));
+        }
+      });
+    });
+  }
+  
+  function FindAllIndexs(InString, Find) {
+    let Indexs = [];
+    let CurrIndex = 0;
+    
+    while (CurrIndex != -1) {
+      CurrIndex = InString.indexOf(Find, CurrIndex + 1);
+      if (CurrIndex == -1) return Indexs;
+      Indexs.push(CurrIndex);
+    }
+  }
+  
+  function Fetch(Url, Callback) {
+    fetch("https://corsproxy.io/?" + Url)
+      .then(Res => Res.text())
+      .then(ScriptContent => {
+        Callback(ScriptContent);
+      });
+  }
+  
+  function FixLinks(Doc, Url) {
+    let BaseUrl = new URL(Url); // Original page URL
+    
+    let Scripts = Doc.querySelectorAll("script[src]");
+
+    Scripts.forEach(Script => {
+      let Src = Script.getAttribute("src");
+      let FullUrl = new URL(Src, Url).toString();
+      alert(FullUrl);
+    
+      /*Fetch(FullUrl, (ScriptContent) => {
+        let ScriptTag = document.createElement("script");
+        ScriptTag.textContent = ScriptContent;
+        document.body.appendChild(ScriptTag);
+        
+        let Imports = [{"ScriptName":FullUrl.substring(FullUrl.lastIndexOf("/")+1, FullUrl.length)}]; // [{[What], From}];
+        let ImportIndexs = FindAllIndexs(ScriptContent, "import ")
+        
+        for (let i = 0; i < ImportIndexs.length; i++) {
+          let Start = ImportIndexs[i];
+          let End = ScriptContent.indexOf("\n", Start);
+          if (End == -1) End = ScriptContent.length; // if last line has no newline
+          let ImportLine = ScriptContent.substring(Start, End).trim();
+          Imports.push({ Line: ImportLine });
+        }
+        
+        //alert(JSON.stringify(Imports));
+      });*/
+      
+      Fetch(FullUrl, (ScriptContent) => {
+        Script.innerHTML = ScriptContent;
+        
+        let Imports = [{"ScriptName":FullUrl.substring(FullUrl.lastIndexOf("/")+1, FullUrl.length)}]; // [{[What], From}];
+        let ImportIndexs = FindAllIndexs(ScriptContent, "import ")
+        
+        for (let i = 0; i < ImportIndexs.length; i++) {
+          let Start = ImportIndexs[i];
+          let End = ScriptContent.indexOf("\n", Start);
+          if (End == -1) End = ScriptContent.length; // if last line has no newline
+          let ImportLine = ScriptContent.substring(Start, End).trim();
+          Imports.push({ Line: ImportLine });
+        }
+        
+        //alert(JSON.stringify(Imports));
+      });
+    });
+    
+    Doc.querySelectorAll("link[href]").forEach(Link => {
+      let Href = Link.getAttribute("href");
+      Link.setAttribute("href", new URL(Href, BaseUrl).toString());
+    });
+  }
+  
+  function ApplyAttributes(Doc) {
+    Doc.querySelectorAll("*").forEach(Element => {
+      for (let Attr of Element.attributes) {
+        //alert(Element.tagName.toLowerCase() + "." + Attr.name + " = " + Attr.value);
+        Element.setAttribute(Attr.name, Attr.value);
+      }
+    });
+  }
+  
+  function DownloadString(Content, FileName) {
+    let BlobData = new Blob([Content], { type: "text/html" });
+    let Url = URL.createObjectURL(BlobData);
+  
+    let Link = document.createElement("a");
+    Link.href = Url;
+    Link.download = FileName;
+    Link.click();
+  
+    URL.revokeObjectURL(Url);
+  }
+  
+  function ReplaceBody(Doc) {
+    let Body = document.getElementById("Body");
+    Body.innerHTML = "";
+  
+    Doc.body.childNodes.forEach(Node => {
+      if (Node.tagName == "SCRIPT") {
+        let NewScript = document.createElement("script");
+        if (Node.src) {
+          NewScript.src = new URL(Node.src, CurrentUrl).toString();
+        } else {
+          NewScript.textContent = Node.textContent;
+        }
+        Body.appendChild(NewScript);
+      } else {
+        Body.appendChild(Node.cloneNode(true));
+      }
+    });
+  }
+  
+  function SaveTextAsFile(fileName, text) {
+    let blob = new Blob([text], { type: "text/plain" });
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+  
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("SiteInput").focus();
+    let Url = document.getElementById("SiteInput").value;
+    //LoadSite(Url);
+  });
+  
+  document.addEventListener("keydown", (Event) => {
+    if (Event.key == "Enter" && document.activeElement == document.getElementById("SiteInput")) {
+      let Url = document.getElementById("SiteInput").value;
+      LoadSite(Url);
+    }
+  });
+  
+  document.querySelector("button").addEventListener("click", () => {
+    let Url = document.getElementById("SiteInput").value;
+    LoadSite(Url);
+  });
+</script>
